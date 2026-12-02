@@ -1,0 +1,122 @@
+#include "opcodes.hpp"
+#include <cstdlib>
+
+static byte vf = g_registers[0x0f];
+
+byte getX(word op) {
+    word x = op & 0x0f00;
+    return x >> 8;
+}
+byte getY(word op) {
+    word x = op & 0x00f0;
+    return x >> 4;
+}
+word getKK(word op) { return op & 0x00ff; }
+word getNNN(word op) { return op & 0x0fff; }
+
+void op00E0() {
+    ClearBackground(BLACK);
+}
+void op00EE() {
+    g_program_counter = g_stack.back();
+    g_stack.pop_back();
+}
+
+void op1NNN(word op) { g_program_counter = getNNN(op); }
+
+void op2NNN(word op) {
+    g_stack.push_back(g_program_counter);
+    g_program_counter = getNNN(op);
+}
+
+void op3XKK(word op) {
+    if (g_registers[getX(op)] == getKK(op))
+        g_program_counter += 2;
+}
+
+void op4XKK(word op) {
+    if (g_registers[getX(op)] != getKK(op))
+        g_program_counter += 2;
+}
+
+void op5XY0(word op) {
+    if (g_registers[getX(op)] == g_registers[getY(op)])
+        g_program_counter += 2;
+}
+
+void op6XKK(word op) { g_registers[getX(op)] = getKK(op); }
+
+void op7XKK(word op) { g_registers[getX(op)] += getKK(op); }
+
+void op8XY0(word op) { g_registers[getX(op)] = g_registers[getY(op)]; }
+void op8XY1(word op) { g_registers[getX(op)] |= g_registers[getY(op)]; }
+void op8XY2(word op) { g_registers[getX(op)] &= g_registers[getY(op)]; }
+void op8XY3(word op) { g_registers[getX(op)] ^= g_registers[getY(op)]; }
+void op8XY4(word op) {
+    word result = g_registers[getX(op)] + g_registers[getY(op)];
+    result > 0x00ff ? vf = 1 : vf = 0;
+    g_registers[getX(op)] = result & 0x00ff;
+}
+void op8XY5(word op) {
+    byte &vx = g_registers[getX(op)];
+    byte &vy = g_registers[getY(op)];
+    vx > vy ? vf = 1 : vf = 0;
+    vx -= vy;
+}
+void op8XY6(word op) {
+    byte &vx = g_registers[getX(op)];
+    vf = vx & 0x01;
+    vx >>= 1;
+}
+void op8XY7(word op) {
+    byte &vx = g_registers[getX(op)];
+    byte &vy = g_registers[getY(op)];
+    vy > vx ? vf = 1 : vf = 0;
+    vx = vy - vx;
+}
+void op8XYE(word op) {
+    byte &vx = g_registers[getX(op)];
+    byte msb = vx & 0x80;
+    vf = msb >> 7;
+    vx <<= 1;
+}
+
+void op9XY0(word op){
+    if(g_registers[getX(op)] != g_registers[getY(op)])
+        g_program_counter += 2;
+}
+
+void opANNN(word op) { g_register_I = getNNN(op);}
+
+void opBNNN(word op){
+    g_program_counter = getNNN(op) + g_registers[0x00];
+}
+
+void opCXKK(word op){
+    g_program_counter = (rand() % 256) & getKK(op);
+}
+
+void opDXYN(word op) {
+    byte start_x = g_registers[getX(op)];
+    byte start_y = g_registers[getY(op)];
+    byte sprite_height = op & 0x000f;
+    vf = 0;
+    for (byte yline = 0; yline < sprite_height; ++yline) {
+        byte sprite_row = g_game_memory[g_register_I + yline];
+        byte scr_y = start_y + yline; // it can't be greater than 31 so byte
+        if (scr_y > 31)
+            break;
+        for (byte px = 0; px < 8; ++px) {
+            byte scr_x = start_x + px;
+            if (scr_x > 63)
+                break;
+            if (sprite_row & 0x80) {
+                if (g_screen_data[scr_x][scr_y] == 1)   // collision detected
+                    vf = 1;
+                g_screen_data[scr_x][scr_y] ^= 1;   //negate with itself
+            }
+            sprite_row <<= 1;
+        }
+    }
+}
+
