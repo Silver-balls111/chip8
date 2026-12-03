@@ -15,6 +15,12 @@ word g_program_counter;
 word g_register_I;
 std::vector<word> g_stack; // vec of return addr of subroutines
 byte g_screen_data[64][32];
+std::map<byte, char> g_input{
+    {0x01, '1'}, {0x02, '2'}, {0x03, '3'}, {0x0C, '4'},
+    {0x04, 'Q'}, {0x05, 'W'}, {0x06, 'E'}, {0x0D, 'R'},
+    {0x07, 'A'}, {0x08, 'S'}, {0x09, 'D'}, {0x0E, 'F'},
+    {0x0A, 'Z'}, {0x00, 'X'}, {0x0B, 'C'}, {0x0F, 'V'}
+};
 
 void cpuReset() {
     g_register_I = 0x0000;

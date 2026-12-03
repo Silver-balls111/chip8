@@ -1,5 +1,6 @@
 #include "opcodes.hpp"
 #include <cstdlib>
+#include <raylib.h>
 
 static byte vf = g_registers[0x0f];
 
@@ -14,9 +15,7 @@ byte getY(word op) {
 word getKK(word op) { return op & 0x00ff; }
 word getNNN(word op) { return op & 0x0fff; }
 
-void op00E0() {
-    ClearBackground(BLACK);
-}
+void op00E0() { ClearBackground(BLACK); }
 void op00EE() {
     g_program_counter = g_stack.back();
     g_stack.pop_back();
@@ -81,20 +80,16 @@ void op8XYE(word op) {
     vx <<= 1;
 }
 
-void op9XY0(word op){
-    if(g_registers[getX(op)] != g_registers[getY(op)])
+void op9XY0(word op) {
+    if (g_registers[getX(op)] != g_registers[getY(op)])
         g_program_counter += 2;
 }
 
-void opANNN(word op) { g_register_I = getNNN(op);}
+void opANNN(word op) { g_register_I = getNNN(op); }
 
-void opBNNN(word op){
-    g_program_counter = getNNN(op) + g_registers[0x00];
-}
+void opBNNN(word op) { g_program_counter = getNNN(op) + g_registers[0x00]; }
 
-void opCXKK(word op){
-    g_program_counter = (rand() % 256) & getKK(op);
-}
+void opCXKK(word op) { g_program_counter = (rand() % 256) & getKK(op); }
 
 void opDXYN(word op) {
     byte start_x = g_registers[getX(op)];
@@ -111,12 +106,51 @@ void opDXYN(word op) {
             if (scr_x > 63)
                 break;
             if (sprite_row & 0x80) {
-                if (g_screen_data[scr_x][scr_y] == 1)   // collision detected
+                if (g_screen_data[scr_x][scr_y] == 1) // collision detected
                     vf = 1;
-                g_screen_data[scr_x][scr_y] ^= 1;   //negate with itself
+                g_screen_data[scr_x][scr_y] ^= 1; // negate with itself
             }
             sprite_row <<= 1;
         }
     }
 }
 
+void opEX9E(word op) {
+    byte hex_key = g_registers[getX(op)];
+    char key = g_input[hex_key];
+    if(IsKeyDown(key))
+        g_program_counter += 2; 
+}
+void opEXA1(word op) {
+    byte hex_key = g_registers[getX(op)];
+    char key = g_input[hex_key];
+    if(!IsKeyDown(key))
+        g_program_counter += 2;
+}
+
+void opFX07(word op) {}
+void opFX0A(word op) {}
+void opFX15(word op) {}
+void opFX18(word op) {}
+void opFX1E(word op) { g_register_I += g_registers[getX(op)]; }
+void opFX29(word op) {}
+void opFX33(word op) {
+    byte value = g_registers[getX(op)];
+    g_game_memory[g_register_I] = value / 100;
+    value %= 100;
+    g_game_memory[g_register_I + 1] = value / 10;
+    value %= 10;
+    g_game_memory[g_register_I + 2] = value;
+}
+void opFX55(word op) {
+    auto x = getX(op);
+    for (auto i = 0; i < x; ++i) {
+        g_game_memory[g_register_I + i] = g_registers[i];
+    }
+}
+void opFX65(word op) {
+    auto x = getX(op);
+    for (auto i = 0; i < x; ++i) {
+        g_registers[i] = g_game_memory[g_register_I + i];
+    }
+}
