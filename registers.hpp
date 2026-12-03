@@ -8,7 +8,7 @@
 using byte = uint8_t;
 using word = uint16_t;
 
-extern std::array<byte, 0xFFF> g_game_memory;
+extern std::array<byte, 0x1000> g_game_memory;
 extern std::array<byte, 16> g_registers;
 extern word g_program_counter;
 extern word g_register_I;

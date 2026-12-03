@@ -1,5 +1,6 @@
 #include "opcodes.hpp"
 #include <cstdlib>
+#include <cstring>
 #include <raylib.h>
 
 static byte& vf = g_registers[0x0f];
@@ -15,8 +16,10 @@ byte getY(word op) {
 word getKK(word op) { return op & 0x00ff; }
 word getNNN(word op) { return op & 0x0fff; }
 
-void op00E0() { ClearBackground(BLACK); }
+void op00E0() { std::memset(g_screen_data, 0, sizeof(g_screen_data)); }
 void op00EE() {
+    if(g_stack.empty())
+        return;
     g_program_counter = g_stack.back();
     g_stack.pop_back();
 }
@@ -59,7 +62,7 @@ void op8XY4(word op) {
 void op8XY5(word op) {
     byte &vx = g_registers[getX(op)];
     byte &vy = g_registers[getY(op)];
-    vx > vy ? vf = 1 : vf = 0;
+    vx >= vy ? vf = 1 : vf = 0;
     vx -= vy;
 }
 void op8XY6(word op) {
@@ -70,7 +73,7 @@ void op8XY6(word op) {
 void op8XY7(word op) {
     byte &vx = g_registers[getX(op)];
     byte &vy = g_registers[getY(op)];
-    vy > vx ? vf = 1 : vf = 0;
+    vy >= vx ? vf = 1 : vf = 0;
     vx = vy - vx;
 }
 void op8XYE(word op) {
@@ -89,7 +92,7 @@ void opANNN(word op) { g_register_I = getNNN(op); }
 
 void opBNNN(word op) { g_program_counter = getNNN(op) + g_registers[0x00]; }
 
-void opCXKK(word op) { g_program_counter = (rand() % 256) & getKK(op); }
+void opCXKK(word op) { g_registers[getX(op)] = (rand() % 256) & getKK(op); }
 
 void opDXYN(word op) {
     byte start_x = g_registers[getX(op)];
@@ -98,11 +101,11 @@ void opDXYN(word op) {
     vf = 0;
     for (byte yline = 0; yline < sprite_height; ++yline) {
         byte sprite_row = g_game_memory[g_register_I + yline];
-        byte scr_y = start_y + yline; // it can't be greater than 31 so byte
+        int scr_y = start_y + yline; // it can't be greater than 31 so byte
         if (scr_y > 31)
             break;
         for (byte px = 0; px < 8; ++px) {
-            byte scr_x = start_x + px;
+            int scr_x = start_x + px;
             if (scr_x > 63)
                 break;
             if (sprite_row & 0x80) {
@@ -117,12 +120,16 @@ void opDXYN(word op) {
 
 void opEX9E(word op) {
     byte hex_key = g_registers[getX(op)];
+    if (hex_key > 0x0f)
+        return;
     char key = g_input[hex_key];
     if (IsKeyDown(key))
         g_program_counter += 2;
 }
 void opEXA1(word op) {
     byte hex_key = g_registers[getX(op)];
+    if (hex_key > 0x0f)
+        return;
     char key = g_input[hex_key];
     if (!IsKeyDown(key))
         g_program_counter += 2;
@@ -135,13 +142,15 @@ void opFX0A(word op) {
     // if valid key was not pressed then simply decrement the PC and it will
     // keep looping in this instruction and timers will work naturally
     if (it != g_char_keys.end()) {
-        g_registers[getX(op)] = g_hex_keys[g_char_keys.begin() - it];
+        g_registers[getX(op)] = g_hex_keys[it - g_char_keys.begin()];
     } else
         g_program_counter -= 2;
 }
 void opFX15(word op) { g_delay_timer = g_registers[getX(op)]; }
 void opFX18(word op) { g_sound_timer = g_registers[getX(op)]; }
-void opFX1E(word op) { g_register_I += g_registers[getX(op)]; }
+void opFX1E(word op) { 
+    g_register_I += g_registers[getX(op)];
+}
 void opFX29(word op) {
     int idx = g_registers[getX(op)];
     g_register_I = 0x050 + 5 * idx;
@@ -156,13 +165,13 @@ void opFX33(word op) {
 }
 void opFX55(word op) {
     auto x = getX(op);
-    for (auto i = 0; i < x; ++i) {
+    for (auto i = 0; i <= x; ++i) {
         g_game_memory[g_register_I + i] = g_registers[i];
     }
 }
 void opFX65(word op) {
     auto x = getX(op);
-    for (auto i = 0; i < x; ++i) {
+    for (auto i = 0; i <= x; ++i) {
         g_registers[i] = g_game_memory[g_register_I + i];
     }
 }

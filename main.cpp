@@ -1,7 +1,11 @@
 #include <array>
+#include <cctype>
+#include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <vector>
 
 #include <raylib.h>
@@ -9,7 +13,7 @@
 #include "opcodes.hpp"
 #include "registers.hpp"
 
-std::array<byte, 0xFFF> g_game_memory;
+std::array<byte, 0x1000> g_game_memory;
 std::array<byte, 16> g_registers;
 word g_program_counter;
 word g_register_I;
@@ -39,8 +43,8 @@ std::array<byte, 80> g_font{
     0xF0, 0x80, 0xF0, 0x80, 0xF0, // E
     0xF0, 0x80, 0xF0, 0x80, 0x80  // F
 };
-int g_delay_timer = 60;
-int g_sound_timer = 60;
+int g_delay_timer = 0;
+int g_sound_timer = 0;
 
 std::vector<char> g_char_keys;
 std::vector<byte> g_hex_keys;
@@ -48,7 +52,7 @@ std::vector<byte> g_hex_keys;
 void initKeysVec() {
     for (const auto &[key, value] : g_input) {
         g_hex_keys.push_back(key);
-        g_char_keys.push_back(value);
+        g_char_keys.push_back(std::tolower(value));
     }
 }
 void initFont() {
@@ -58,16 +62,52 @@ void initFont() {
         ++addr;
     }
 }
+
+Sound makeBeepSound() {
+    constexpr int sampleRate = 44100;
+    constexpr float toneHz = 440.0f;
+    // max sound timer is 255 ticks at 60 Hz (~4.25 s), so 5 s never loops mid-beep
+    constexpr float seconds = 5.0f;
+    const int frames = static_cast<int>(sampleRate * seconds);
+
+    short *samples = static_cast<short *>(MemAlloc(frames * sizeof(short)));
+    if (samples == nullptr)
+        return Sound{};
+
+    for (int i = 0; i < frames; ++i) {
+        float t = static_cast<float>(i) / sampleRate;
+        // square wave: high for the first half of each period, low for the second
+        samples[i] = (std::fmod(t * toneHz, 1.0f) < 0.5f) ? 3000 : -3000;
+    }
+
+    Wave wave{};
+    wave.frameCount = frames;
+    wave.sampleRate = sampleRate;
+    wave.sampleSize = 16;
+    wave.channels = 1;
+    wave.data = samples;
+
+    Sound beep = LoadSoundFromWave(wave);
+    UnloadWave(wave); // frees `samples`; LoadSoundFromWave kept its own copy
+    return beep;
+}
 void cpuReset() {
     g_register_I = 0x0000;
     g_program_counter = 0x200;
     g_registers.fill(0);
 }
 
-void loadProgram(std::filesystem::path &p) {
+int loadProgram(std::filesystem::path &p) {
     std::ifstream program{p, program.binary};
-    for (uint16_t i = 0x200; i < 0xfff; i++) // since no unit12, using 16
-        g_game_memory[i] = program.get();
+    if(!program.is_open())
+        return 1;
+    for (uint16_t i = 0x200; i < 0x1000; i++){ // since no unit12, using 16
+        auto p_byte = program.get();
+        if(p_byte == -1)
+            break;
+        g_game_memory[i] = p_byte;
+    }
+    return 0;
 }
 
 word getNextOpcode() {
@@ -83,18 +123,37 @@ int main(int argc, char *argkv[]) {
     if (argc == 1)
         return 0;
     std::filesystem::path p = argkv[1];
+    if(!std::filesystem::exists(p)){
+        std::cerr<<"File does not exist at given path.";
+        return 1;
+    }
+
+    unsigned int ips{600};
+    if(argc == 3){
+        std::string s = argkv[2];
+        ips = std::stoi(s);
+    }
     cpuReset();
-    loadProgram(p);
+    if(loadProgram(p)){
+        std::cerr<<"Failed to open program: "<<strerror(errno);
+        return 1;
+    }
+        
     initKeysVec();
     initFont();
 
-    constexpr int scale{8};
+    constexpr int scale{12};
     constexpr int width = 64 * scale;
     constexpr int height = 32 * scale;
     constexpr int fps{60};
-    constexpr int ips{600};
     InitWindow(width, height, "Chip-8");
     SetTargetFPS(fps);
+
+    InitAudioDevice();
+    Sound beep{};
+    if (IsAudioDeviceReady())
+        beep = makeBeepSound();
+
     while (!WindowShouldClose()) {
         // using switch since only 36 opcodes and all are contigious so the
         // compiler will generate jump table and it'll be fast
@@ -106,7 +165,7 @@ int main(int argc, char *argkv[]) {
             case 0x0000: {
                 switch (opcode & 0x000f) {
                 case 0x0000:
-                    // op00E0();
+                    op00E0();
                     ClearBackground(BLACK);
                     break;
                 case 0x000E:
@@ -243,9 +302,23 @@ int main(int argc, char *argkv[]) {
         }
         EndDrawing();
 
-        // TODO: fx0a blocks so maybe timer in another thread?
-        g_delay_timer == 0 ? g_delay_timer = 60 : --g_delay_timer;
-        g_sound_timer == 0 ? g_sound_timer = 60 : --g_sound_timer;
+        if(g_delay_timer > 0) --g_delay_timer;
+        if(g_sound_timer > 0) --g_sound_timer;
+
+        // beep for as long as the sound timer is non-zero
+        if (IsAudioDeviceReady()) {
+            if (g_sound_timer > 0) {
+                if (!IsSoundPlaying(beep))
+                    PlaySound(beep);
+            } else {
+                StopSound(beep);
+            }
+        }
+    }
+
+    if (IsAudioDeviceReady()) {
+        UnloadSound(beep);
+        CloseAudioDevice();
     }
     CloseWindow();
 }
