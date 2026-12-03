@@ -47,6 +47,7 @@ void opDXYN(word op);
 void opEX9E(word op);
 void opEXA1(word op);
 
+void opFX07(word op);
 void opFX0A(word op);
 void opFX15(word op);
 void opFX18(word op);

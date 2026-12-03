@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include <raylib.h>
 
-static byte vf = g_registers[0x0f];
+static byte& vf = g_registers[0x0f];
 
 byte getX(word op) {
     word x = op & 0x0f00;
@@ -118,22 +118,34 @@ void opDXYN(word op) {
 void opEX9E(word op) {
     byte hex_key = g_registers[getX(op)];
     char key = g_input[hex_key];
-    if(IsKeyDown(key))
-        g_program_counter += 2; 
+    if (IsKeyDown(key))
+        g_program_counter += 2;
 }
 void opEXA1(word op) {
     byte hex_key = g_registers[getX(op)];
     char key = g_input[hex_key];
-    if(!IsKeyDown(key))
+    if (!IsKeyDown(key))
         g_program_counter += 2;
 }
 
-void opFX07(word op) {}
-void opFX0A(word op) {}
-void opFX15(word op) {}
-void opFX18(word op) {}
+void opFX07(word op) { g_registers[getX(op)] = g_delay_timer; }
+void opFX0A(word op) {
+    auto input = GetCharPressed();
+    auto it = std::ranges::find(g_char_keys, input);
+    // if valid key was not pressed then simply decrement the PC and it will
+    // keep looping in this instruction and timers will work naturally
+    if (it != g_char_keys.end()) {
+        g_registers[getX(op)] = g_hex_keys[g_char_keys.begin() - it];
+    } else
+        g_program_counter -= 2;
+}
+void opFX15(word op) { g_delay_timer = g_registers[getX(op)]; }
+void opFX18(word op) { g_sound_timer = g_registers[getX(op)]; }
 void opFX1E(word op) { g_register_I += g_registers[getX(op)]; }
-void opFX29(word op) {}
+void opFX29(word op) {
+    int idx = g_registers[getX(op)];
+    g_register_I = 0x050 + 5 * idx;
+}
 void opFX33(word op) {
     byte value = g_registers[getX(op)];
     g_game_memory[g_register_I] = value / 100;
