@@ -1,11 +1,11 @@
 #pragma once
-#include "registers.hpp"
+#include "globals.hpp"
 #include <raylib.h>
 
-inline byte getX(word op);
-inline byte getY(word op);
-inline word getKK(word op);
-inline word getNNN(word op);
+byte getX(word op);
+byte getY(word op);
+word getKK(word op);
+word getNNN(word op);
 
 void op00E0();
 void op00EE();

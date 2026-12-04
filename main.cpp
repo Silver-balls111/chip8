@@ -10,44 +10,8 @@
 
 #include <raylib.h>
 
+#include "globals.hpp"
 #include "opcodes.hpp"
-#include "registers.hpp"
-
-std::array<byte, 0x1000> g_game_memory;
-std::array<byte, 16> g_registers;
-word g_program_counter;
-word g_register_I;
-std::vector<word> g_stack; // vec of return addr of subroutines
-byte g_screen_data[64][32];
-std::map<byte, char> g_input{
-    {0x01, '1'}, {0x02, '2'}, {0x03, '3'}, {0x0C, '4'},
-    {0x04, 'Q'}, {0x05, 'W'}, {0x06, 'E'}, {0x0D, 'R'},
-    {0x07, 'A'}, {0x08, 'S'}, {0x09, 'D'}, {0x0E, 'F'},
-    {0x0A, 'Z'}, {0x00, 'X'}, {0x0B, 'C'}, {0x0F, 'V'}};
-
-std::array<byte, 80> g_font{
-    0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
-    0x20, 0x60, 0x20, 0x20, 0x70, // 1
-    0xF0, 0x10, 0xF0, 0x80, 0xF0, // 2
-    0xF0, 0x10, 0xF0, 0x10, 0xF0, // 3
-    0x90, 0x90, 0xF0, 0x10, 0x10, // 4
-    0xF0, 0x80, 0xF0, 0x10, 0xF0, // 5
-    0xF0, 0x80, 0xF0, 0x90, 0xF0, // 6
-    0xF0, 0x10, 0x20, 0x40, 0x40, // 7
-    0xF0, 0x90, 0xF0, 0x90, 0xF0, // 8
-    0xF0, 0x90, 0xF0, 0x10, 0xF0, // 9
-    0xF0, 0x90, 0xF0, 0x90, 0x90, // A
-    0xE0, 0x90, 0xE0, 0x90, 0xE0, // B
-    0xF0, 0x80, 0x80, 0x80, 0xF0, // C
-    0xE0, 0x90, 0x90, 0x90, 0xE0, // D
-    0xF0, 0x80, 0xF0, 0x80, 0xF0, // E
-    0xF0, 0x80, 0xF0, 0x80, 0x80  // F
-};
-int g_delay_timer = 0;
-int g_sound_timer = 0;
-
-std::vector<char> g_char_keys;
-std::vector<byte> g_hex_keys;
 
 void initKeysVec() {
     for (const auto &[key, value] : g_input) {
@@ -57,7 +21,7 @@ void initKeysVec() {
 }
 void initFont() {
     int addr{0x50};
-    for (int i = 0; i < 80; ++i){
+    for (int i = 0; i < 80; ++i) {
         g_game_memory[addr] = g_font[i];
         ++addr;
     }
@@ -66,7 +30,8 @@ void initFont() {
 Sound makeBeepSound() {
     constexpr int sampleRate = 44100;
     constexpr float toneHz = 440.0f;
-    // max sound timer is 255 ticks at 60 Hz (~4.25 s), so 5 s never loops mid-beep
+    // max sound timer is 255 ticks at 60 Hz (~4.25 s), so 5 s never loops
+    // mid-beep
     constexpr float seconds = 5.0f;
     const int frames = static_cast<int>(sampleRate * seconds);
 
@@ -76,7 +41,8 @@ Sound makeBeepSound() {
 
     for (int i = 0; i < frames; ++i) {
         float t = static_cast<float>(i) / sampleRate;
-        // square wave: high for the first half of each period, low for the second
+        // square wave: high for the first half of each period, low for the
+        // second
         samples[i] = (std::fmod(t * toneHz, 1.0f) < 0.5f) ? 3000 : -3000;
     }
 
@@ -91,6 +57,7 @@ Sound makeBeepSound() {
     UnloadWave(wave); // frees `samples`; LoadSoundFromWave kept its own copy
     return beep;
 }
+
 void cpuReset() {
     g_register_I = 0x0000;
     g_program_counter = 0x200;
@@ -99,11 +66,11 @@ void cpuReset() {
 
 int loadProgram(std::filesystem::path &p) {
     std::ifstream program{p, program.binary};
-    if(!program.is_open())
+    if (!program.is_open())
         return 1;
-    for (uint16_t i = 0x200; i < 0x1000; i++){ // since no unit12, using 16
+    for (uint16_t i = 0x200; i < 0x1000; i++) { // since no unit12, using 16
         auto p_byte = program.get();
-        if(p_byte == -1)
+        if (p_byte == -1)
             break;
         g_game_memory[i] = p_byte;
     }
@@ -113,9 +80,9 @@ int loadProgram(std::filesystem::path &p) {
 word getNextOpcode() {
     // since opcodes are 2 bytes long
     word res{0};
-    res = g_game_memory[g_program_counter++];
+    res = g_game_memory.at(g_program_counter++);
     res <<= 8;
-    res |= g_game_memory[g_program_counter++];
+    res |= g_game_memory.at(g_program_counter++);
     return res;
 }
 
@@ -123,22 +90,31 @@ int main(int argc, char *argkv[]) {
     if (argc == 1)
         return 0;
     std::filesystem::path p = argkv[1];
-    if(!std::filesystem::exists(p)){
-        std::cerr<<"File does not exist at given path.";
+    if (!std::filesystem::exists(p)) {
+        std::cerr << "File does not exist at given path.";
         return 1;
     }
 
     unsigned int ips{600};
-    if(argc == 3){
+    if (argc == 3) {
         std::string s = argkv[2];
+        try{
         ips = std::stoi(s);
+        }catch(...){
+            std::cerr<<"Invalid ips value. Valid range is [60, 10000]";
+            return 1;
+        }
+        if(ips < 60 || ips > 10'000){
+            std::cerr<<"Invalid ips value. Valid range is [60, 10000]";
+            return 1;
+        }
     }
     cpuReset();
-    if(loadProgram(p)){
-        std::cerr<<"Failed to open program: "<<strerror(errno);
+    if (loadProgram(p)) {
+        std::cerr << "Failed to open program: " << strerror(errno);
         return 1;
     }
-        
+
     initKeysVec();
     initFont();
 
@@ -159,14 +135,13 @@ int main(int argc, char *argkv[]) {
         // compiler will generate jump table and it'll be fast
         BeginDrawing();
         // each frame 10 instr should execute
-        for (int in = 0; in < ips / fps; ++in) {
+        for (unsigned in = 0; in < ips / fps; ++in) {
             word opcode = getNextOpcode();
             switch (opcode & 0xf000) {
             case 0x0000: {
                 switch (opcode & 0x000f) {
                 case 0x0000:
                     op00E0();
-                    ClearBackground(BLACK);
                     break;
                 case 0x000E:
                     op00EE();
@@ -292,7 +267,7 @@ int main(int argc, char *argkv[]) {
             }
         }
 
-        // ClearBackground(BLACK);
+        ClearBackground(BLACK);
         for (int y = 0; y < 32; ++y) {
             for (int x = 0; x < 64; ++x) {
                 if (g_screen_data[x][y] == 1) {
@@ -302,8 +277,10 @@ int main(int argc, char *argkv[]) {
         }
         EndDrawing();
 
-        if(g_delay_timer > 0) --g_delay_timer;
-        if(g_sound_timer > 0) --g_sound_timer;
+        if (g_delay_timer > 0)
+            --g_delay_timer;
+        if (g_sound_timer > 0)
+            --g_sound_timer;
 
         // beep for as long as the sound timer is non-zero
         if (IsAudioDeviceReady()) {

@@ -3,7 +3,7 @@
 #include <cstring>
 #include <raylib.h>
 
-static byte& vf = g_registers[0x0f];
+static byte &vf = g_registers[0x0f];
 
 byte getX(word op) {
     word x = op & 0x0f00;
@@ -18,7 +18,7 @@ word getNNN(word op) { return op & 0x0fff; }
 
 void op00E0() { std::memset(g_screen_data, 0, sizeof(g_screen_data)); }
 void op00EE() {
-    if(g_stack.empty())
+    if (g_stack.empty())
         return;
     g_program_counter = g_stack.back();
     g_stack.pop_back();
@@ -56,14 +56,15 @@ void op8XY2(word op) { g_registers[getX(op)] &= g_registers[getY(op)]; }
 void op8XY3(word op) { g_registers[getX(op)] ^= g_registers[getY(op)]; }
 void op8XY4(word op) {
     word result = g_registers[getX(op)] + g_registers[getY(op)];
-    result > 0x00ff ? vf = 1 : vf = 0;
     g_registers[getX(op)] = result & 0x00ff;
+    vf = result > 0x00ff ? 1 : 0;
 }
 void op8XY5(word op) {
-    byte &vx = g_registers[getX(op)];
-    byte &vy = g_registers[getY(op)];
-    vx >= vy ? vf = 1 : vf = 0;
-    vx -= vy;
+    byte vx = g_registers[getX(op)];
+    // vy is not & as vy = vf then vlue change before sub occurs for vy.
+    byte vy = g_registers[getY(op)];
+    g_registers[getX(op)] -= vy;
+    vf = vx >= vy ? 1 : 0;
 }
 void op8XY6(word op) {
     byte &vx = g_registers[getX(op)];
@@ -71,16 +72,16 @@ void op8XY6(word op) {
     vx >>= 1;
 }
 void op8XY7(word op) {
-    byte &vx = g_registers[getX(op)];
-    byte &vy = g_registers[getY(op)];
-    vy >= vx ? vf = 1 : vf = 0;
-    vx = vy - vx;
+    byte vx = g_registers[getX(op)];
+    byte vy = g_registers[getY(op)];
+    g_registers[getX(op)] = vy - vx;
+    vf = vy >= vx ? 1 : 0;
 }
 void op8XYE(word op) {
-    byte &vx = g_registers[getX(op)];
+    byte vx = g_registers[getX(op)];
     byte msb = vx & 0x80;
+    g_registers[getX(op)] <<= 1;
     vf = msb >> 7;
-    vx <<= 1;
 }
 
 void op9XY0(word op) {
@@ -90,17 +91,21 @@ void op9XY0(word op) {
 
 void opANNN(word op) { g_register_I = getNNN(op); }
 
-void opBNNN(word op) { g_program_counter = getNNN(op) + g_registers[0x00]; }
+void opBNNN(word op) {
+    // mask pc; v0 = 0xff , pc = 0x10fe, so mask to pc = 0x0fe
+    g_program_counter = getNNN(op) + g_registers[0x00];
+    g_program_counter &= 0x0fff;
+}
 
 void opCXKK(word op) { g_registers[getX(op)] = (rand() % 256) & getKK(op); }
 
 void opDXYN(word op) {
-    byte start_x = g_registers[getX(op)];
-    byte start_y = g_registers[getY(op)];
+    byte start_x = g_registers[getX(op)] % 64;
+    byte start_y = g_registers[getY(op)] % 32;
     byte sprite_height = op & 0x000f;
     vf = 0;
     for (byte yline = 0; yline < sprite_height; ++yline) {
-        byte sprite_row = g_game_memory[g_register_I + yline];
+        byte sprite_row = g_game_memory.at(g_register_I + yline);
         int scr_y = start_y + yline; // it can't be greater than 31 so byte
         if (scr_y > 31)
             break;
@@ -148,30 +153,29 @@ void opFX0A(word op) {
 }
 void opFX15(word op) { g_delay_timer = g_registers[getX(op)]; }
 void opFX18(word op) { g_sound_timer = g_registers[getX(op)]; }
-void opFX1E(word op) { 
-    g_register_I += g_registers[getX(op)];
-}
+void opFX1E(word op) { g_register_I += g_registers[getX(op)]; }
 void opFX29(word op) {
-    int idx = g_registers[getX(op)];
+    byte idx = g_registers[getX(op)];
+    idx &= 0x0f;
     g_register_I = 0x050 + 5 * idx;
 }
 void opFX33(word op) {
     byte value = g_registers[getX(op)];
-    g_game_memory[g_register_I] = value / 100;
+    g_game_memory.at(g_register_I) = value / 100;
     value %= 100;
-    g_game_memory[g_register_I + 1] = value / 10;
+    g_game_memory.at(g_register_I + 1) = value / 10;
     value %= 10;
-    g_game_memory[g_register_I + 2] = value;
+    g_game_memory.at(g_register_I + 2) = value;
 }
 void opFX55(word op) {
     auto x = getX(op);
     for (auto i = 0; i <= x; ++i) {
-        g_game_memory[g_register_I + i] = g_registers[i];
+        g_game_memory.at(g_register_I + i) = g_registers[i];
     }
 }
 void opFX65(word op) {
     auto x = getX(op);
     for (auto i = 0; i <= x; ++i) {
-        g_registers[i] = g_game_memory[g_register_I + i];
+        g_registers[i] = g_game_memory.at(g_register_I + i);
     }
 }
