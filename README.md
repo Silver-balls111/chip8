@@ -1,3 +1,3 @@
-##Chip-8 emulator in cpp 20
+# Chip-8 emulator in cpp 20
 
-all opcodes are emulated along with sound.
+All opcodes and timers are implemented, sound as well.
