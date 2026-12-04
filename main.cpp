@@ -118,7 +118,7 @@ int main(int argc, char *argkv[]) {
     initKeysVec();
     initFont();
 
-    constexpr int scale{12};
+    constexpr int scale{16};
     constexpr int width = 64 * scale;
     constexpr int height = 32 * scale;
     constexpr int fps{60};
