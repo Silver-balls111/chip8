@@ -67,9 +67,9 @@ void op8XY5(word op) {
     vf = vx >= vy ? 1 : 0;
 }
 void op8XY6(word op) {
-    byte &vx = g_registers[getX(op)];
+    byte vx = g_registers[getX(op)];
+    g_registers[getX(op)] >>= 1;
     vf = vx & 0x01;
-    vx >>= 1;
 }
 void op8XY7(word op) {
     byte vx = g_registers[getX(op)];
